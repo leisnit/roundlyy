@@ -3,6 +3,7 @@
 package app.roundly.ui.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -48,13 +50,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.roundly.R
@@ -178,7 +188,10 @@ fun RepeatingIconButton(
     ) { Icon(icon, contentDescription = contentDescription) }
 }
 
-/** "- 12 +" stepper with a caption. Announces its value to TalkBack. */
+/**
+ * "- 12 +" stepper with a caption. Announces its value to TalkBack.
+ * With [onValueClick], the number itself is tappable (for example to type a value).
+ */
 @Composable
 fun NumberStepper(
     value: Int,
@@ -188,6 +201,8 @@ fun NumberStepper(
     modifier: Modifier = Modifier,
     valueText: String = value.toString(),
     step: Int = 1,
+    onValueClick: (() -> Unit)? = null,
+    valueClickLabel: String? = null,
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -199,17 +214,35 @@ fun NumberStepper(
                 enabled = value > range.first,
                 onClick = { onValueChange((value - step).coerceIn(range)) },
             )
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.headlineMedium.tabular(),
-                textAlign = TextAlign.Center,
+            val shape = MaterialTheme.shapes.small
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .padding(horizontal = Spacing.xs)
                     .widthIn(min = 64.dp)
-                    .semantics {
+                    .heightIn(min = Sizes.minTouchTarget)
+                    .then(
+                        if (onValueClick != null) {
+                            Modifier
+                                .clip(shape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest, shape)
+                                .clickable(onClickLabel = valueClickLabel, role = Role.Button, onClick = onValueClick)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .semantics(mergeDescendants = true) {
                         contentDescription = label
                         stateDescription = valueText
                     },
-            )
+            ) {
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.headlineMedium.tabular(),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = Spacing.sm),
+                )
+            }
             RepeatingIconButton(
                 icon = Icons.Outlined.Add,
                 contentDescription = stringResource(R.string.cd_increase, label),
@@ -232,7 +265,9 @@ fun DurationPicker(
     minMs: Long = AlarmLimits.MIN_INTERVAL_MS,
     maxMs: Long = AlarmLimits.MAX_INTERVAL_MS,
 ) {
-    var showKeyboard by rememberSaveable { mutableStateOf(false) }
+    // Which field the typing dialog opens focused on; null while the dialog is closed.
+    var keyboardField by rememberSaveable { mutableStateOf<DurationField?>(null) }
+    val typeLabel = stringResource(R.string.cd_type_duration)
     val totalMinutes = (valueMs / AlarmLimits.MINUTE_MS).toInt()
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
@@ -254,6 +289,8 @@ fun DurationPicker(
                 onValueChange = { emit(it, minutes) },
                 range = 0..maxHours,
                 label = stringResource(R.string.unit_hours),
+                onValueClick = { keyboardField = DurationField.HOURS },
+                valueClickLabel = typeLabel,
             )
         }
         NumberStepper(
@@ -262,39 +299,62 @@ fun DurationPicker(
             range = 0..59,
             label = stringResource(R.string.unit_minutes),
             valueText = minutes.toString().padStart(2, '0'),
+            onValueClick = { keyboardField = DurationField.MINUTES },
+            valueClickLabel = typeLabel,
         )
-        IconButton(onClick = { showKeyboard = true }, modifier = Modifier.size(Sizes.minTouchTarget)) {
-            Icon(Icons.Outlined.Keyboard, contentDescription = stringResource(R.string.cd_type_duration))
+        IconButton(onClick = { keyboardField = DurationField.HOURS }, modifier = Modifier.size(Sizes.minTouchTarget)) {
+            Icon(Icons.Outlined.Keyboard, contentDescription = typeLabel)
         }
     }
 
-    if (showKeyboard) {
+    keyboardField?.let { field ->
         DurationKeyboardDialog(
             initialMs = valueMs,
             minMs = minMs,
             maxMs = maxMs,
+            focusField = if (maxHours > 0) field else DurationField.MINUTES,
             onConfirm = {
                 onValueChange(it)
-                showKeyboard = false
+                keyboardField = null
             },
-            onDismiss = { showKeyboard = false },
+            onDismiss = { keyboardField = null },
         )
     }
 }
+
+private enum class DurationField { HOURS, MINUTES }
+
+/** A text field value with all of [text] selected, so typing replaces it. */
+private fun selectedAll(text: String) = TextFieldValue(text, selection = TextRange(0, text.length))
 
 @Composable
 private fun DurationKeyboardDialog(
     initialMs: Long,
     minMs: Long,
     maxMs: Long,
+    focusField: DurationField,
     onConfirm: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val initialMinutes = (initialMs / AlarmLimits.MINUTE_MS).toInt()
-    var hoursText by rememberSaveable { mutableStateOf((initialMinutes / 60).toString()) }
-    var minutesText by rememberSaveable { mutableStateOf((initialMinutes % 60).toString()) }
+    var hours by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(selectedAll((initialMinutes / 60).toString()))
+    }
+    var mins by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(selectedAll((initialMinutes % 60).toString()))
+    }
+    val hoursText = hours.text
+    val minutesText = mins.text
     val ms = ((hoursText.toIntOrNull() ?: 0) * 60L + (minutesText.toIntOrNull() ?: 0)) * AlarmLimits.MINUTE_MS
     val valid = ms in minMs..maxMs && (minutesText.toIntOrNull() ?: 0) < 60
+
+    val hoursFocus = remember { FocusRequester() }
+    val minutesFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        (if (focusField == DurationField.HOURS) hoursFocus else minutesFocus).requestFocus()
+        keyboard?.show()
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -303,20 +363,26 @@ private fun DurationKeyboardDialog(
             Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     OutlinedTextField(
-                        value = hoursText,
-                        onValueChange = { hoursText = it.filter(Char::isDigit).take(2) },
+                        value = hours,
+                        onValueChange = { hours = it.digitsOnly() },
                         label = { Text(stringResource(R.string.unit_hours)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(onNext = { minutesFocus.requestFocus() }),
                         singleLine = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(hoursFocus),
                     )
                     OutlinedTextField(
-                        value = minutesText,
-                        onValueChange = { minutesText = it.filter(Char::isDigit).take(2) },
+                        value = mins,
+                        onValueChange = { mins = it.digitsOnly() },
                         label = { Text(stringResource(R.string.unit_minutes)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (valid) onConfirm(ms) }),
                         singleLine = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(minutesFocus),
                     )
                 }
                 Spacer(Modifier.size(Spacing.sm))
@@ -332,6 +398,12 @@ private fun DurationKeyboardDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+}
+
+/** Keeps at most two digits, leaving the cursor at the end when the text was filtered. */
+private fun TextFieldValue.digitsOnly(): TextFieldValue {
+    val digits = text.filter(Char::isDigit).take(2)
+    return if (digits == text) this else TextFieldValue(digits, selection = TextRange(digits.length))
 }
 
 /** Clock-time picker (for "start at" and timer clock times; never for durations). */
