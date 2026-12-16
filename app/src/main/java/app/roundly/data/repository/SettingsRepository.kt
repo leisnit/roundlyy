@@ -45,6 +45,7 @@ class DataStoreSettingsRepository @Inject constructor(
         val TimeFormat = stringPreferencesKey("time_format")
         val ThemeMode = stringPreferencesKey("theme_mode")
         val DynamicColor = booleanPreferencesKey("dynamic_color")
+        val PowerKeySnoozes = booleanPreferencesKey("power_key_snoozes")
         val OnboardingCompleted = booleanPreferencesKey("onboarding_completed")
         val PausedAll = booleanPreferencesKey("paused_all")
     }
@@ -91,6 +92,7 @@ class DataStoreSettingsRepository @Inject constructor(
             timeFormat = enumOr(this[Keys.TimeFormat], defaults.timeFormat),
             themeMode = enumOr(this[Keys.ThemeMode], defaults.themeMode),
             dynamicColor = this[Keys.DynamicColor] ?: defaults.dynamicColor,
+            powerKeySnoozes = this[Keys.PowerKeySnoozes] ?: defaults.powerKeySnoozes,
         ).sanitized()
     }
 
@@ -101,6 +103,7 @@ class DataStoreSettingsRepository @Inject constructor(
         this[Keys.TimeFormat] = s.timeFormat.name
         this[Keys.ThemeMode] = s.themeMode.name
         this[Keys.DynamicColor] = s.dynamicColor
+        this[Keys.PowerKeySnoozes] = s.powerKeySnoozes
     }
 
     private inline fun <reified E : Enum<E>> enumOr(raw: String?, fallback: E): E =

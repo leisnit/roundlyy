@@ -19,11 +19,15 @@ data class AppSettings(
     val timeFormat: TimeFormat = TimeFormat.SYSTEM,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
+    /** Turning the screen off (power button) while an alert shows counts as Snooze. */
+    val powerKeySnoozes: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_SNOOZE_MINUTES = 5
         const val DEFAULT_RING_TIMEOUT_MINUTES = 3
         val SNOOZE_RANGE = 1..30
+        /** Quick snooze lengths offered on the alert screen. */
+        val SNOOZE_CHOICES = listOf(5, 10, 15, 30)
         val RING_TIMEOUT_RANGE = 1..10
     }
 

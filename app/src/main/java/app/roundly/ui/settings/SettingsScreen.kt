@@ -253,6 +253,18 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f),
                     )
                 }
+                Spacer(Modifier.height(Spacing.sm))
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                SettingsRow(
+                    title = stringResource(R.string.settings_power_key_snoozes),
+                    subtitle = stringResource(R.string.settings_power_key_snoozes_desc),
+                    trailing = {
+                        Switch(
+                            checked = settings.powerKeySnoozes,
+                            onCheckedChange = { on -> onUpdate { it.copy(powerKeySnoozes = on) } },
+                        )
+                    },
+                )
             }
 
             SectionHeader(stringResource(R.string.settings_appearance))

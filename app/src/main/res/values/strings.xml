@@ -16,6 +16,14 @@
     <!-- Alerts -->
     <string name="alert_default_label">Alert</string>
     <string name="alert_test_label">Test alert</string>
+    <string name="action_hold_to_delete">Hold to delete alarm</string>
+    <string name="cd_hold_to_delete">Delete this alarm. Hold for two seconds.</string>
+    <string name="a11y_action_delete_alarm">Delete alarm</string>
+    <string name="snooze_for_label">Snooze for</string>
+    <string name="chip_minutes">%1$d min</string>
+    <string name="cd_snooze_for">Snooze for %1$d minutes</string>
+    <string name="settings_power_key_snoozes">Power button snoozes</string>
+    <string name="settings_power_key_snoozes_desc">Turn off if alerts get snoozed in your pocket.</string>
     <string name="alert_due_at">Due at %1$s</string>
     <string name="alert_snoozed_from">Snoozed from %1$s</string>
     <string name="alert_step_progress">Step %1$d of %2$d · alert %3$d of %4$d</string>
@@ -35,6 +43,10 @@
     <!-- Actions -->
     <string name="action_allow">Allow</string>
     <string name="action_allow_notifications">Allow notifications</string>
+    <string name="action_allow_full_screen">Allow full-screen alerts</string>
+    <string name="action_not_now">Not now</string>
+    <string name="fsi_prompt_title">Show alarms over the lock screen?</string>
+    <string name="fsi_prompt_text">Full-screen alerts are turned off for Roundly, so when your phone is locked the alarm sounds but you have to unlock it to answer. Allow full-screen alerts to see Done and Snooze straight away.</string>
     <string name="action_back">Back</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_choose_file">Choose file</string>
@@ -55,6 +67,7 @@
     <string name="action_save_as_preset">Save as preset</string>
     <string name="action_skip">Skip</string>
     <string name="action_test_alert">Test alert</string>
+    <string name="action_stop_test">Stop test</string>
     <string name="action_undo">Undo</string>
     <string name="copy_suffix">(copy)</string>
 

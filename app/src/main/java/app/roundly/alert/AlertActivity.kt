@@ -30,8 +30,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Full-screen alert, launched by the alarm notification's full-screen intent. Shows over the lock
- * screen and turns the screen on (no SYSTEM_ALERT_WINDOW). Volume keys and the power key count as
- * Snooze. Closes itself when no alert is left in the queue.
+ * screen and turns the screen on (no SYSTEM_ALERT_WINDOW). Volume keys count as Snooze, and so does
+ * the power key unless turned off in Settings. Closes itself when no alert is left in the queue.
  */
 @AndroidEntryPoint
 class AlertActivity : ComponentActivity() {
@@ -41,7 +41,9 @@ class AlertActivity : ComponentActivity() {
     /** Power key while the alert is showing: the screen turning off means the user pressed it. */
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) viewModel.snooze()
+            if (intent.action == Intent.ACTION_SCREEN_OFF && viewModel.state.value.settings.powerKeySnoozes) {
+                viewModel.snooze()
+            }
         }
     }
 
@@ -77,7 +79,13 @@ class AlertActivity : ComponentActivity() {
                 dynamicColor = state.settings.dynamicColor,
             ) {
                 CompositionLocalProvider(LocalTimeFormat provides state.settings.timeFormat) {
-                    AlertScreen(state = state, onDone = viewModel::done, onSnooze = viewModel::snooze)
+                    AlertScreen(
+                        state = state,
+                        onDone = viewModel::done,
+                        onSnooze = { viewModel.snooze() },
+                        onSnoozeFor = { minutes -> viewModel.snooze(minutes) },
+                        onDelete = viewModel::deleteAlarm,
+                    )
                 }
             }
         }

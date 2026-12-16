@@ -6,6 +6,7 @@ import app.roundly.alert.AlertAction
 import app.roundly.core.model.Alarm
 import app.roundly.core.model.AlarmLimits
 import app.roundly.core.model.AlarmType
+import app.roundly.core.model.AppSettings
 import app.roundly.core.model.AlertLog
 import app.roundly.core.model.AlertOutcome
 import app.roundly.core.model.OccurrenceId
@@ -235,6 +236,8 @@ class AlarmScheduler @Inject constructor(
         action: AlertAction,
         on: RespondedOn,
         respondedAt: Long = clock.now(),
+        /** Overrides the default snooze length; null uses the Settings value. */
+        snoozeMinutes: Int? = null,
     ): Boolean {
         val now = clock.now()
         val recorded = alertLog.record(
@@ -263,7 +266,9 @@ class AlarmScheduler @Inject constructor(
                     commit(calculator.plan(done))
                 }
                 AlertAction.SNOOZE -> {
-                    val snoozeMs = settings.current().snoozeMinutes * AlarmLimits.MINUTE_MS
+                    val minutes = (snoozeMinutes ?: settings.current().snoozeMinutes)
+                        .coerceIn(AppSettings.SNOOZE_RANGE)
+                    val snoozeMs = minutes * AlarmLimits.MINUTE_MS
                     commit(calculator.snooze(alarm, scheduledAt, snoozeMs, requestedAt = respondedAt))
                 }
             }

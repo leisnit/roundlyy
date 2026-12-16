@@ -26,20 +26,6 @@ class AlertQueue @Inject constructor() {
 
     fun get(occurrenceId: String): ActiveAlert? = _alerts.value.firstOrNull { it.occurrenceId == occurrenceId }
 
-    /** Adds [alert] unless the same occurrence is already queued. Returns true if added. */
-    fun add(alert: ActiveAlert): Boolean {
-        var added = false
-        _alerts.update { list ->
-            if (list.any { it.occurrenceId == alert.occurrenceId }) {
-                list
-            } else {
-                added = true
-                list + alert
-            }
-        }
-        return added
-    }
-
     fun remove(occurrenceId: String): ActiveAlert? {
         var removed: ActiveAlert? = null
         _alerts.update { list ->
@@ -47,6 +33,36 @@ class AlertQueue @Inject constructor() {
             if (removed == null) list else list.filterNot { it.occurrenceId == occurrenceId }
         }
         return removed
+    }
+
+    /** Removes every queued test alert (a new test replaces the old one; Stop test clears it). */
+    fun removeTests(): List<ActiveAlert> {
+        var removed: List<ActiveAlert> = emptyList()
+        _alerts.update { list ->
+            removed = list.filter { it.isTest }
+            list - removed.toSet()
+        }
+        return removed
+    }
+
+    /**
+     * Adds [alert], replacing any older alert of the same alarm that is still queued or ringing.
+     * Returns the replaced alerts (they count as missed), or null if [alert] was a duplicate.
+     * This keeps the queue bounded when an alarm's interval is shorter than the ring timeout.
+     */
+    fun addReplacingSameAlarm(alert: ActiveAlert): List<ActiveAlert>? {
+        var replaced: List<ActiveAlert>? = null
+        _alerts.update { list ->
+            if (list.any { it.occurrenceId == alert.occurrenceId }) {
+                replaced = null
+                list
+            } else {
+                val older = list.filter { it.alarmId == alert.alarmId && !it.isTest }
+                replaced = older
+                (list - older.toSet()) + alert
+            }
+        }
+        return replaced
     }
 
     /** Drops queued alerts of a deleted or disabled alarm. */

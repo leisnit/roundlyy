@@ -30,7 +30,15 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.roundly.permissions.PermissionStatus
+import app.roundly.ui.permissions.PermissionIntents
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -55,7 +63,12 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class OnboardingViewModel @Inject constructor(private val settings: SettingsRepository) : ViewModel() {
+class OnboardingViewModel @Inject constructor(
+    private val settings: SettingsRepository,
+    private val permissions: PermissionStatus,
+) : ViewModel() {
+    fun fullScreenAllowed(): Boolean = permissions.canUseFullScreenIntent()
+
     fun complete(then: () -> Unit) {
         viewModelScope.launch {
             settings.setOnboardingCompleted(true)
@@ -75,7 +88,15 @@ private val pages = listOf(
 @Composable
 fun OnboardingRoute(onFinished: () -> Unit, viewModel: OnboardingViewModel = hiltViewModel()) {
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val context = LocalContext.current
+    var fullScreenAllowed by remember { mutableStateOf(viewModel.fullScreenAllowed()) }
+    LifecycleResumeEffect(Unit) {
+        fullScreenAllowed = viewModel.fullScreenAllowed()
+        onPauseOrDispose { }
+    }
     OnboardingScreen(
+        showFullScreenButton = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !fullScreenAllowed,
+        onAllowFullScreen = { PermissionIntents.open(context, PermissionIntents.fullScreen(context)) },
         onAllowNotifications = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -86,7 +107,12 @@ fun OnboardingRoute(onFinished: () -> Unit, viewModel: OnboardingViewModel = hil
 }
 
 @Composable
-fun OnboardingScreen(onAllowNotifications: () -> Unit, onFinish: () -> Unit) {
+fun OnboardingScreen(
+    onAllowNotifications: () -> Unit,
+    onFinish: () -> Unit,
+    showFullScreenButton: Boolean = false,
+    onAllowFullScreen: () -> Unit = {},
+) {
     val pager = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
     val isLast = pager.currentPage == pages.lastIndex
@@ -131,6 +157,12 @@ fun OnboardingScreen(onAllowNotifications: () -> Unit, onFinish: () -> Unit) {
                     Spacer(Modifier.height(Spacing.lg))
                     OutlinedButton(onClick = onAllowNotifications, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.action_allow_notifications))
+                    }
+                }
+                if (index == 1 && showFullScreenButton) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    OutlinedButton(onClick = onAllowFullScreen, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.action_allow_full_screen))
                     }
                 }
             }

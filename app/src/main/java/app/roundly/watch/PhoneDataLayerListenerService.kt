@@ -63,7 +63,6 @@ class PhoneDataLayerListenerService : WearableListenerService() {
 
     override fun onCapabilityChanged(capabilityInfo: CapabilityInfo) {
         if (capabilityInfo.name != DataLayerContract.CAPABILITY_WATCH) return
-        if (capabilityInfo.nodes.none { it.isNearby }) return
         val deps = applicationContext.receiverDeps()
         deps.scope().launch {
             (deps.watchBridge() as? DataLayerWatchBridge)?.invalidate()

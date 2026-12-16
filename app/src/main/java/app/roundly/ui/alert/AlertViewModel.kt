@@ -30,6 +30,8 @@ data class AlertUiState(
     val settings: AppSettings = AppSettings(),
     /** True once the queue has been read; an empty queue then closes the screen. */
     val ready: Boolean = false,
+    /** Editor test alert: there is no saved alarm to delete. */
+    val isTest: Boolean = false,
 )
 
 @HiltViewModel
@@ -56,17 +58,25 @@ class AlertViewModel @Inject constructor(
                 snoozeMinutes = settings.snoozeMinutes,
                 settings = settings,
                 ready = true,
+                isTest = head.isTest,
             )
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AlertUiState())
 
     fun done() = respond(AlertAction.DONE)
 
-    fun snooze() = respond(AlertAction.SNOOZE)
+    /** Snooze for [minutes], or for the Settings default when null. */
+    fun snooze(minutes: Int? = null) = respond(AlertAction.SNOOZE, minutes)
 
-    private fun respond(action: AlertAction) {
+    /** Deletes the ringing alarm entirely (after the hold-to-delete gesture completes). */
+    fun deleteAlarm() {
+        val id = state.value.occurrenceId ?: return
+        appScope.launch { controller.deleteAlarm(id) }
+    }
+
+    private fun respond(action: AlertAction, snoozeMinutes: Int? = null) {
         val id = state.value.occurrenceId ?: return
         // Application scope: the response must complete even as this screen closes.
-        appScope.launch { controller.respond(id, action, RespondedOn.PHONE) }
+        appScope.launch { controller.respond(id, action, RespondedOn.PHONE, snoozeMinutes = snoozeMinutes) }
     }
 }

@@ -35,12 +35,25 @@ class AlertController @Inject constructor(
     suspend fun present(alert: ActiveAlert) {
         val watchHandling = !alert.isTest && watch.isWatchReachable() && watch.sendAlert(alert)
         val queued = alert.copy(watchHandling = watchHandling)
-        if (!queue.add(queued)) return
+        val replaced = queue.addReplacingSameAlarm(queued) ?: return
+        // An older alert of this alarm was still ringing: the new one takes over, the old one
+        // is missed. Without this, a short interval would ring continuously and pile up.
+        replaced.forEach { old ->
+            notifications.cancelAlert(old.occurrenceId)
+            scheduler.onMissed(old)
+            notifications.postMissed(old, settings.current())
+            if (old.watchHandling) watch.sendCancel(old.occurrenceId)
+        }
         startRinging(queued)
     }
 
-    /** Editor "Test alert": rings with the draft's settings; never logged or scheduled. */
+    /**
+     * Editor "Test alert": rings with the draft's settings; never logged or scheduled.
+     * A new test replaces any test still ringing, and the alert screen is opened directly
+     * (the app is in the foreground, where a full-screen intent only shows a heads-up).
+     */
     suspend fun test(alarm: Alarm) {
+        stopTests()
         val now = clock.now()
         present(
             ActiveAlert(
@@ -58,18 +71,55 @@ class AlertController @Inject constructor(
                 isTest = true,
             ),
         )
+        openAlertScreen()
+    }
+
+    /** Stops any test alert immediately. */
+    fun stopTests() {
+        queue.removeTests().forEach { notifications.cancelAlert(it.occurrenceId) }
+    }
+
+    /**
+     * The user swiped the alert notification away (allowed on Android 14+). A test simply stops.
+     * A real alarm keeps ringing until it is answered, so its notification is shown again.
+     */
+    fun onNotificationDismissed(occurrenceId: String) {
+        val alert = queue.get(occurrenceId) ?: return
+        if (alert.isTest) {
+            stopTests()
+            return
+        }
+        try {
+            context.startService(
+                Intent(context, RingingService::class.java).setAction(RingingService.ACTION_REPOST),
+            )
+        } catch (_: IllegalStateException) {
+            // Service not allowed to start: the queued alert still times out on schedule.
+        }
+    }
+
+    private fun openAlertScreen() {
+        try {
+            context.startActivity(
+                Intent(context, AlertActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (_: RuntimeException) {
+            // Background start blocked: the notification (and its actions) is still shown.
+        }
     }
 
     /**
      * Done or Snooze, from the alert screen, a notification action, a hardware key or the watch.
      * Works even when this device is no longer ringing (for example, a watch response that was
      * queued while disconnected): the schedule's "first response wins" rule decides.
+     * [snoozeMinutes] overrides the default snooze length (the alert screen's snooze chips).
      */
     suspend fun respond(
         occurrenceId: String,
         action: AlertAction,
         on: RespondedOn,
         respondedAt: Long = clock.now(),
+        snoozeMinutes: Int? = null,
     ) {
         val alert = queue.remove(occurrenceId)
         notifications.cancelAlert(occurrenceId)
@@ -78,7 +128,9 @@ class AlertController @Inject constructor(
         val (alarmId, scheduledAt) = alert?.let { it.alarmId to it.scheduledAt }
             ?: OccurrenceId.parse(occurrenceId)
             ?: return
-        val applied = scheduler.respond(alarmId, scheduledAt, alert?.label.orEmpty(), action, on, respondedAt)
+        val applied = scheduler.respond(
+            alarmId, scheduledAt, alert?.label.orEmpty(), action, on, respondedAt, snoozeMinutes,
+        )
 
         when (on) {
             RespondedOn.PHONE -> if (alert?.watchHandling == true) watch.sendCancel(occurrenceId)
@@ -103,9 +155,22 @@ class AlertController @Inject constructor(
         if (alert.watchHandling) watch.sendCancel(occurrenceId)
     }
 
-    /** An alarm was deleted or switched off: stop its queued alerts. */
-    fun dismissAlarm(alarmId: Long) {
-        queue.removeAlarm(alarmId).forEach { notifications.cancelAlert(it.occurrenceId) }
+    /** An alarm was deleted or switched off: stop its queued alerts, here and on the watch. */
+    suspend fun dismissAlarm(alarmId: Long) {
+        queue.removeAlarm(alarmId).forEach { removed ->
+            notifications.cancelAlert(removed.occurrenceId)
+            if (removed.watchHandling) watch.sendCancel(removed.occurrenceId)
+        }
+    }
+
+    /**
+     * "Hold to delete" on the alert screen: stops every queued alert of this alarm (here and on
+     * the watch) and deletes the alarm itself. Nothing is logged; there is no undo.
+     */
+    suspend fun deleteAlarm(occurrenceId: String) {
+        val alert = queue.get(occurrenceId)?.takeUnless { it.isTest } ?: return
+        dismissAlarm(alert.alarmId)
+        scheduler.delete(alert.alarmId)
     }
 
     private suspend fun startRinging(alert: ActiveAlert) {

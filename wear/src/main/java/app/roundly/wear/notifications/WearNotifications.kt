@@ -64,7 +64,11 @@ class WearNotifications @Inject constructor(@ApplicationContext private val cont
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
-            .setSilent(true)
+            // Not setSilent(true): androidx puts the notification in a "silent" group, which
+            // suppresses the full-screen intent. The channel is silent; haptics come from
+            // WearAlertController.
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setLocalOnly(true)
             .setContentIntent(screen)
             .setFullScreenIntent(screen, true)

@@ -4,7 +4,6 @@ package app.roundly.ui.dashboard
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
@@ -163,7 +162,9 @@ fun DashboardScreen(
     onTogglePauseAll: () -> Unit,
     onRestartTimer: (Long) -> Unit,
 ) {
-    val now = rememberNow()
+    // Rows show minutes ("in 18 min"), so they update once a minute. Only the hero countdown,
+    // which shows seconds, ticks every second, and it recomposes on its own.
+    val now = rememberNow(intervalMs = 60_000L)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -217,7 +218,7 @@ fun DashboardScreen(
                         item(key = "banner") { PermissionBanner(onClick = onPermissions) }
                     }
                     item(key = "hero") {
-                        HeroCard(hero = state.hero, pausedAll = state.pausedAll, now = now, onResume = onTogglePauseAll)
+                        HeroCard(hero = state.hero, pausedAll = state.pausedAll, onResume = onTogglePauseAll)
                     }
                     if (state.presets.isNotEmpty()) {
                         item(key = "presets") {
@@ -278,18 +279,14 @@ private fun PermissionBanner(onClick: () -> Unit) {
 }
 
 @Composable
-private fun HeroCard(hero: AlarmItem?, pausedAll: Boolean, now: Long, onResume: () -> Unit) {
+private fun HeroCard(hero: AlarmItem?, pausedAll: Boolean, onResume: () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            Modifier
-                .padding(horizontal = Spacing.lg, vertical = Spacing.lg)
-                .animateContentSize(),
-        ) {
+        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.lg)) {
             Text(stringResource(R.string.hero_next_alert), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(Spacing.sm))
             when {
@@ -310,6 +307,7 @@ private fun HeroCard(hero: AlarmItem?, pausedAll: Boolean, now: Long, onResume: 
                     Text(alarmDisplayLabel(hero.alarm), style = MaterialTheme.typography.bodyLarge)
                 }
                 else -> {
+                    val now = rememberNow(intervalMs = 1_000L)
                     val at = hero.alarm.nextTriggerAt ?: now
                     val label = alarmDisplayLabel(hero.alarm)
                     val description = stringResource(R.string.cd_hero, label, relativeText(at, now), formatClock(at))
@@ -374,7 +372,7 @@ private fun AlarmRow(
         ) {
             IconBadge(typeIcon(alarm.type), contentDescription = typeLabel(alarm.type))
             Spacer(Modifier.width(Spacing.md))
-            Column(Modifier.weight(1f).animateContentSize()) {
+            Column(Modifier.weight(1f)) {
                 Text(
                     label,
                     style = MaterialTheme.typography.titleMedium,

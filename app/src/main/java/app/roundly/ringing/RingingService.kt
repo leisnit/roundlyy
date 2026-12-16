@@ -51,6 +51,11 @@ class RingingService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        if (intent?.action == ACTION_REPOST) {
+            // The ringing notification was swiped away while the alert still rings: show it again.
+            queue.current()?.let { goForeground(notifications.buildAlert(it, settings)) }
+            return START_NOT_STICKY
+        }
         // Enter the foreground immediately on every start, as startForegroundService requires.
         val head = queue.current()
         goForeground(head?.let { notifications.buildAlert(it, settings) } ?: notifications.buildIdle())
@@ -133,7 +138,8 @@ class RingingService : LifecycleService() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val WAKE_LOCK_GRACE_MS = 15_000L
+    companion object {
+        const val ACTION_REPOST = "app.roundly.action.REPOST_ALERT"
+        private const val WAKE_LOCK_GRACE_MS = 15_000L
     }
 }

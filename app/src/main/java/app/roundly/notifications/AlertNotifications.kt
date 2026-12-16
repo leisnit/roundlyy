@@ -84,18 +84,24 @@ class AlertNotifications @Inject constructor(
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setSilent(true)
+            // Never setSilent(true) here: androidx implements it by putting the notification in a
+            // "silent" group with GROUP_ALERT_SUMMARY, which makes the system suppress the
+            // full-screen intent and heads-up and hide it on the lock screen. The alarm channel
+            // is already silent; RingingService plays the sound and vibration itself.
+            .setOnlyAlertOnce(true)
             .setShowWhen(true)
             .setWhen(alert.scheduledAt)
             .setContentIntent(contentIntent)
+            .setDeleteIntent(dismissIntent(alert))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             // The watch app shows its own alert; do not also bridge this notification to it.
             .setLocalOnly(alert.watchHandling)
-            .addAction(0, context.getString(R.string.action_done), actionIntent(alert, AlertAction.DONE))
+            .addAction(lockScreenAction(context.getString(R.string.action_done), actionIntent(alert, AlertAction.DONE)))
             .addAction(
-                0,
-                context.getString(R.string.action_snooze_minutes, settings.snoozeMinutes),
-                actionIntent(alert, AlertAction.SNOOZE),
+                lockScreenAction(
+                    context.getString(R.string.action_snooze_minutes, settings.snoozeMinutes),
+                    actionIntent(alert, AlertAction.SNOOZE),
+                ),
             )
 
         if (alert.alertMode != AlertMode.SILENT_BANNER && permissions.canUseFullScreenIntent()) {
@@ -177,6 +183,25 @@ class AlertNotifications @Inject constructor(
         return PendingIntent.getBroadcast(
             context,
             alertId(alert.occurrenceId),
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    /** Done / Snooze must work straight from the lock screen, without unlocking. */
+    private fun lockScreenAction(title: String, intent: PendingIntent): NotificationCompat.Action =
+        NotificationCompat.Action.Builder(0, title, intent)
+            .setAuthenticationRequired(false)
+            .build()
+
+    private fun dismissIntent(alert: ActiveAlert): PendingIntent {
+        val intent = Intent(context, AlertActionReceiver::class.java)
+            .setAction(AlertActionReceiver.ACTION_DISMISSED)
+            .setData("roundly://alert/${Uri.encode(alert.occurrenceId)}/DISMISSED".toUri())
+            .putExtra(AlertActionReceiver.EXTRA_OCCURRENCE_ID, alert.occurrenceId)
+        return PendingIntent.getBroadcast(
+            context,
+            alertId(alert.occurrenceId) + 1,
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )

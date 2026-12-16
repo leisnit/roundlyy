@@ -14,6 +14,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.roundly.R
 import app.roundly.core.model.Alarm
 import app.roundly.core.model.AlarmLimits
@@ -33,14 +36,21 @@ import kotlin.math.ceil
 /** The user's 12/24-hour preference, provided at the root of each activity. */
 val LocalTimeFormat = staticCompositionLocalOf { TimeFormat.SYSTEM }
 
-/** Current time, ticking every [intervalMs] (aligned to the interval) while in composition. */
+/**
+ * Current time, ticking every [intervalMs] (aligned to the interval) only while the screen is
+ * at least STARTED. In the background the ticker stops completely, so it never keeps waking the
+ * CPU. Use the coarsest interval a piece of UI needs: seconds only for a visible countdown.
+ */
 @Composable
 fun rememberNow(intervalMs: Long = 1_000L): Long {
-    val now by produceState(System.currentTimeMillis(), intervalMs) {
-        while (true) {
-            val t = System.currentTimeMillis()
-            value = t
-            delay(intervalMs - t % intervalMs)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now by produceState(System.currentTimeMillis(), intervalMs, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val t = System.currentTimeMillis()
+                value = t
+                delay(intervalMs - t % intervalMs)
+            }
         }
     }
     return now

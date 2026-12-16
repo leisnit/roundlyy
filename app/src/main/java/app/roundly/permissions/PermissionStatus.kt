@@ -38,6 +38,10 @@ class PermissionStatus @Inject constructor(
         return context.getSystemService<NotificationManager>()?.canUseFullScreenIntent() ?: false
     }
 
+    /** The editor asks for full-screen alerts at most once per app session. */
+    @Volatile
+    var fullScreenPromptShown: Boolean = false
+
     fun isIgnoringBatteryOptimizations(): Boolean =
         context.getSystemService<PowerManager>()?.isIgnoringBatteryOptimizations(context.packageName) ?: false
 }

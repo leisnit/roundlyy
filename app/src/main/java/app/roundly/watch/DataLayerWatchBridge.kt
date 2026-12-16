@@ -44,10 +44,10 @@ class DataLayerWatchBridge @Inject constructor(
     private val syncMutex = Mutex()
     private var lastSyncedFingerprint: Int? = null
 
-    override suspend fun isWatchReachable(): Boolean = nearbyWatches().isNotEmpty()
+    override suspend fun isWatchReachable(): Boolean = hasWatchApp() && nearbyWatches().isNotEmpty()
 
     override suspend fun sendAlert(alert: ActiveAlert): Boolean {
-        val nodes = nearbyWatches()
+        val nodes = if (hasWatchApp()) nearbyWatches() else emptyList()
         if (nodes.isEmpty()) return false
         val current = settings.current()
         val message = AlertFiredMessage(
@@ -76,6 +76,12 @@ class DataLayerWatchBridge @Inject constructor(
     override suspend fun syncSchedule() {
         syncMutex.withLock {
             runCatching {
+                // No paired watch has the Roundly app: skip the work entirely. When one appears,
+                // onCapabilityChanged invalidates the cache and syncs.
+                if (!hasWatchApp()) {
+                    lastSyncedFingerprint = null
+                    return@runCatching
+                }
                 val current = settings.current()
                 val payload = WatchSyncPayload(
                     alarms = alarms.getAlarms().filterNot { it.isRecentTimer },
@@ -100,9 +106,30 @@ class DataLayerWatchBridge @Inject constructor(
         }
     }
 
+    /** Any paired node (connected or not) that has the watch app installed; cached briefly. */
+    private suspend fun hasWatchApp(): Boolean {
+        val now = clock.now()
+        knownWatchApp?.let { (value, at) -> if (now - at < WATCH_APP_CACHE_MS) return value }
+        val found = withTimeoutOrNull(REACHABILITY_TIMEOUT_MS) {
+            runCatching {
+                capabilityClient
+                    .getCapability(DataLayerContract.CAPABILITY_WATCH, CapabilityClient.FILTER_ALL)
+                    .await()
+                    .nodes
+                    .isNotEmpty()
+            }.getOrDefault(false)
+        } ?: false
+        knownWatchApp = found to now
+        return found
+    }
+
+    @Volatile
+    private var knownWatchApp: Pair<Boolean, Long>? = null
+
     /** Forces the next [syncSchedule] to publish, for example after the watch reconnects. */
     fun invalidate() {
         lastSyncedFingerprint = null
+        knownWatchApp = null
     }
 
     private suspend fun nearbyWatches(): List<Node> = withTimeoutOrNull(REACHABILITY_TIMEOUT_MS) {
@@ -122,5 +149,6 @@ class DataLayerWatchBridge @Inject constructor(
     private companion object {
         const val REACHABILITY_TIMEOUT_MS = 2_000L
         const val SEND_TIMEOUT_MS = 3_000L
+        const val WATCH_APP_CACHE_MS = 10 * 60_000L
     }
 }

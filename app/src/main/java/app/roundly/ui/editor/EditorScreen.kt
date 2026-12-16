@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Watch
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -106,6 +107,7 @@ import app.roundly.ui.format.is24Hour
 import app.roundly.ui.format.problemText
 import app.roundly.ui.format.typeIcon
 import app.roundly.ui.format.typeLabel
+import app.roundly.ui.permissions.PermissionIntents
 import app.roundly.ui.preview.ThemePreviews
 import app.roundly.ui.theme.Motion
 import app.roundly.ui.theme.RoundlyTheme
@@ -134,8 +136,27 @@ fun EditorRoute(onClose: () -> Unit, viewModel: EditorViewModel = hiltViewModel(
         onUpdate = viewModel::update,
         onSave = viewModel::save,
         onTest = viewModel::testAlert,
+        onStopTest = viewModel::stopTestAlert,
         onSaveAsPreset = viewModel::saveAsPreset,
     )
+
+    if (state.needsFullScreenPrompt) {
+        val context = LocalContext.current
+        AlertDialog(
+            onDismissRequest = viewModel::fullScreenPromptHandled,
+            title = { Text(stringResource(R.string.fsi_prompt_title)) },
+            text = { Text(stringResource(R.string.fsi_prompt_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    PermissionIntents.open(context, PermissionIntents.fullScreen(context))
+                    viewModel.fullScreenPromptHandled()
+                }) { Text(stringResource(R.string.action_allow)) }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::fullScreenPromptHandled) { Text(stringResource(R.string.action_not_now)) }
+            },
+        )
+    }
 }
 
 @Composable
@@ -146,6 +167,7 @@ fun EditorScreen(
     onUpdate: ((AlarmDraft) -> AlarmDraft) -> Unit,
     onSave: () -> Unit,
     onTest: () -> Unit,
+    onStopTest: () -> Unit,
     onSaveAsPreset: (String) -> Unit,
 ) {
     var showPresetDialog by rememberSaveable { mutableStateOf(false) }
@@ -226,8 +248,11 @@ fun EditorScreen(
 
             Spacer(Modifier.height(Spacing.md))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                OutlinedButton(onClick = onTest, modifier = Modifier.weight(1f).height(48.dp)) {
-                    Text(stringResource(R.string.action_test_alert))
+                OutlinedButton(
+                    onClick = if (state.testRinging) onStopTest else onTest,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    Text(stringResource(if (state.testRinging) R.string.action_stop_test else R.string.action_test_alert))
                 }
                 OutlinedButton(
                     onClick = { showPresetDialog = true },
@@ -672,7 +697,7 @@ private fun EditorPreviewContent(draft: AlarmDraft, problems: List<ScheduleProbl
         EditorScreen(
             state = EditorUiState(loading = false, draft = draft, problems = problems, watchAvailable = true),
             snackbar = remember { SnackbarHostState() },
-            onClose = {}, onUpdate = {}, onSave = {}, onTest = {}, onSaveAsPreset = {},
+            onClose = {}, onUpdate = {}, onSave = {}, onTest = {}, onStopTest = {}, onSaveAsPreset = {},
         )
     }
 }

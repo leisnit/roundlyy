@@ -44,6 +44,15 @@ Configure a `signingConfig` (or use Play App Signing with the same upload key) f
 Version codes: the phone uses `1, 2, 3…`, the watch uses `1_000_001, 1_000_002…`, so both AABs
 can live in the same Play listing without clashing.
 
+### Store assets
+
+- `store/play_icon_512.png`: the 512×512 Play listing icon (Play applies its own mask).
+- `store/icon_preview.png`: the launcher icon under circle, rounded-square and square masks.
+
+The launcher icon is adaptive and vector-only (`res/drawable/ic_launcher_*.xml`), with a
+monochrome layer for Android 13+ themed icons. The mark is an open ring (an interval that keeps
+coming round) with a bead in the gap (the next alert).
+
 ### Database migrations
 
 Room exports every schema version to `app/schemas/`. Commit that folder. There is no
