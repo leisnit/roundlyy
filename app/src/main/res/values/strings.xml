@@ -84,6 +84,8 @@
     <string name="cd_page">Page %1$d of %2$d</string>
     <string name="cd_restart_timer">Restart %1$s</string>
     <string name="cd_type_duration">Type a duration</string>
+    <string name="cd_type_number">Type a number</string>
+    <string name="number_dialog_range">Between %1$d and %2$d</string>
 
     <!-- Durations and times -->
     <string name="duration_min">%1$d min</string>

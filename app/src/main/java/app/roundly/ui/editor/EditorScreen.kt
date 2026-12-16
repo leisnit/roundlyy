@@ -441,6 +441,7 @@ private fun StepRow(
                     range = AlarmLimits.STEP_REPEATS,
                     label = stringResource(R.string.editor_repeats),
                     modifier = Modifier.fillMaxWidth(),
+                    typeable = true,
                 )
             }
         }

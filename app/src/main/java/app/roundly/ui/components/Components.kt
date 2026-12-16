@@ -191,6 +191,7 @@ fun RepeatingIconButton(
 /**
  * "- 12 +" stepper with a caption. Announces its value to TalkBack.
  * With [onValueClick], the number itself is tappable (for example to type a value).
+ * With [typeable], tapping the number opens a dialog to type a value in [range].
  */
 @Composable
 fun NumberStepper(
@@ -203,7 +204,35 @@ fun NumberStepper(
     step: Int = 1,
     onValueClick: (() -> Unit)? = null,
     valueClickLabel: String? = null,
+    typeable: Boolean = false,
 ) {
+    if (typeable && onValueClick == null) {
+        var showDialog by rememberSaveable { mutableStateOf(false) }
+        NumberStepper(
+            value = value,
+            onValueChange = onValueChange,
+            range = range,
+            label = label,
+            modifier = modifier,
+            valueText = valueText,
+            step = step,
+            onValueClick = { showDialog = true },
+            valueClickLabel = stringResource(R.string.cd_type_number),
+        )
+        if (showDialog) {
+            NumberInputDialog(
+                title = label,
+                initial = value,
+                range = range,
+                onConfirm = {
+                    onValueChange(it)
+                    showDialog = false
+                },
+                onDismiss = { showDialog = false },
+            )
+        }
+        return
+    }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.size(Spacing.xs))
@@ -400,9 +429,62 @@ private fun DurationKeyboardDialog(
     )
 }
 
-/** Keeps at most two digits, leaving the cursor at the end when the text was filtered. */
-private fun TextFieldValue.digitsOnly(): TextFieldValue {
-    val digits = text.filter(Char::isDigit).take(2)
+/** Types a whole number in [range]; opens focused with the current value selected. */
+@Composable
+private fun NumberInputDialog(
+    title: String,
+    initial: Int,
+    range: IntRange,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val maxDigits = maxOf(range.first.toString().length, range.last.toString().length)
+    var input by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(selectedAll(initial.toString()))
+    }
+    val number = input.text.toIntOrNull()
+    val valid = number != null && number in range
+
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        focus.requestFocus()
+        keyboard?.show()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it.digitsOnly(maxDigits) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (valid) onConfirm(number!!) }),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focus),
+                )
+                Spacer(Modifier.size(Spacing.sm))
+                Text(
+                    text = stringResource(R.string.number_dialog_range, range.first, range.last),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (valid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { number?.let(onConfirm) }, enabled = valid) { Text(stringResource(R.string.action_ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+/** Keeps at most [maxDigits] digits, leaving the cursor at the end when the text was filtered. */
+private fun TextFieldValue.digitsOnly(maxDigits: Int = 2): TextFieldValue {
+    val digits = text.filter(Char::isDigit).take(maxDigits)
     return if (digits == text) this else TextFieldValue(digits, selection = TextRange(digits.length))
 }
 
